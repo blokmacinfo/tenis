@@ -37,7 +37,7 @@ body.full .card{background:#14283de6}
 <div class="stage"><canvas id="c" width="640" height="480"></canvas><div id="live">Kamera kapalı</div></div>
 <aside>
 <div class="card setup">
-<select id="mode" aria-label="Çalışma türü"><option value="Forehand">Forehand çalış</option><option value="Backhand">Backhand çalış</option><option value="slice">Slice çalış</option><option value="">Serbest</option></select>
+<select id="mode" aria-label="Çalışma türü"><option value="rally">Rakibe karşı oyna</option><option value="Forehand">Forehand çalış</option><option value="Backhand">Backhand çalış</option><option value="slice">Slice çalış</option><option value="">Serbest</option></select>
 <select id="hand" aria-label="Vuruş eli"><option value="R">Sağ elim</option><option value="L">Sol elim</option></select>
 <select id="cam" hidden aria-label="Kamera seç"></select>
 <button id="go">Kamerayı başlat</button>
@@ -57,7 +57,7 @@ const V='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 const c=$('c'),g=c.getContext('2d'),video=document.createElement('video');
 video.muted=true;video.playsInline=true;
 let lm,prev=null,peak=null,hist=[],cool=0,counts={},trail=[],det=null,frame=0,box=null;
-let step=0,since=0,began=0,nag=0,result=null;
+let out=null,ball=null,nextBall=0,hits=0,total=0,step=0,since=0,began=0,nag=0,result=null;
 const TEXT=['1. Hazır duruş: yüzün kameraya, dizler hafif bükük, el önde','2. Hazırlık: omuzlarını döndür, raketi geriye al','3. Raket başını düşür: elini bel hizasına indir','4. Vur','5. Tamamlayış: savuruşu bitir'];
 
 const sub=(a,b)=>({x:a.x-b.x,y:a.y-b.y,z:a.z-b.z});
@@ -82,7 +82,8 @@ $('go').onclick=async()=>{
       det=await ObjectDetector.createFromOptions(files,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite'},runningMode:'VIDEO',categoryAllowlist:['tennis racket'],scoreThreshold:0.25});
     }catch(e){console.warn(e)}
     c.width=video.videoWidth;c.height=video.videoHeight;
-    if($('mode').value)go(0,'Hazır duruşa geç. Dizlerini hafif bük.');else say('Hazır');
+    if($('mode').value==='rally'){ball=null;nextBall=performance.now()+4000;say('Maç başlıyor. Hazır ol.')}
+    else if($('mode').value)go(0,'Hazır duruşa geç. Dizlerini hafif bük.');else say('Hazır');
     loop();
   }catch(e){
     full(false);video.srcObject?.getTracks().forEach(t=>t.stop());
@@ -120,7 +121,7 @@ function go(n,msg){
   if(msg)say(msg);
 }
 function coach(f,w,s,wr,now){
-  if(!$('mode').value)return;
+  if(!$('mode').value||$('mode').value==='rally')return;
   if(step<3){
     if($('voice').checked&&window.speechSynthesis?.speaking){since=0;return}
     const slice=$('mode').value==='slice';
@@ -183,6 +184,44 @@ $('cam').onchange=async()=>{
   }catch(e){$('live').textContent='Bu kamera açılamadı: '+e.name}
 };
 
+function rally(now){
+  if($('mode').value!=='rally')return;
+  if(out){
+    const k=(now-out)/900;
+    if(k<1)drawBall(0.5,0.6-0.45*k,c.height*0.55*(1-k)*(1-k)+4);else out=null;
+  }
+  if(!ball){
+    if(now<nextBall)return;
+    const [call,slice]=[['Forehand',false],['Backhand',false],['Forehand',false],['Backhand',false],['Backhand',true]][Math.floor(Math.random()*5)];
+    ball={call,slice,t:now,wrong:null};
+    $('step').textContent=call+(slice?' slice':'')+' geliyor';say($('step').textContent);
+    return;
+  }
+  const k=Math.min(1,(now-ball.t)/2200),right=$('hand').value==='R';
+  const side=(ball.call==='Forehand')===right?-1:1;
+  drawBall(0.5+side*0.3*Math.sin(Math.PI*k),0.2+0.4*k,6+(c.height*0.55-6)*k*k*k);
+  if(now-ball.t>3200)endBall(null);
+}
+function drawBall(x,y,radius){
+  g.save();g.globalAlpha=Math.max(0.55,1-radius/c.height);
+  g.translate(c.width*x,c.height*y);
+  g.fillStyle='#d7f23c';g.beginPath();g.arc(0,0,radius,0,7);g.fill();
+  g.strokeStyle='#fff';g.lineWidth=Math.max(1,radius/14);
+  for(const d of [-1,1]){g.beginPath();g.arc(d*radius*1.25,0,radius*0.9,d<0?-0.8:Math.PI-0.8,d<0?0.8:Math.PI+0.8);g.stroke()}
+  g.restore();
+}
+function endBall(tips){
+  if(tips)out=performance.now();
+  total++;
+  let msg;
+  if(tips){hits++;msg=tips[0]||'Güzel vuruş'}
+  else msg=ball.wrong?`Bu ${ball.wrong} gibi algılandı`:'Topu kaçırdın';
+  $('step').textContent=`Skor: ${hits} / ${total}`;
+  $('tips').replaceChildren(Object.assign(document.createElement('li'),{textContent:msg}));
+  say(msg);
+  ball=null;nextBall=performance.now()+3500;
+}
+
 function say(t){
   if(!$('voice').checked||!window.speechSynthesis)return;
   speechSynthesis.cancel();
@@ -215,6 +254,7 @@ function loop(){
     g.beginPath();g.moveTo(p[a].x*c.width,p[a].y*c.height);g.lineTo(p[b].x*c.width,p[b].y*c.height);g.stroke();
   }
   if(fresh)analyse(w,p,now);
+  rally(now);
 }
 
 function analyse(w,p,now){
@@ -234,7 +274,7 @@ function analyse(w,p,now){
   coach(f,w,s,wr,now);
   if(prev&&now-prev.t<200){
     const v=sub(w[wr],prev.pos),speed=len(v)/((now-prev.t)/1000),thr=+$('thr').value;
-    if((!$('mode').value||step===3)&&speed>thr&&now>cool&&(!peak||speed>peak.speed))
+    if((!$('mode').value||step===3||$('mode').value==='rally'&&ball&&now-ball.t>800)&&speed>thr&&now>cool&&(!peak||speed>peak.speed))
       peak={...f,speed,
         racket:trail.length?Math.atan2(trail.at(-1).wy-trail.at(-1).y,Math.abs(trail.at(-1).x-trail.at(-1).wx))*180/Math.PI:null,
         rise:trail.length>2?(trail[0].y-trail.at(-1).y)/trail.at(-1).arm:null,side:v.x*axis.x+v.z*axis.z<0?'Forehand':'Backhand',
@@ -268,7 +308,12 @@ function report(k){
   $('last').textContent=`${type}: dirsek ${k.elbow.toFixed(0)}°`+(k.racket===null?'':`, raket ${k.racket.toFixed(0)}°`);
   $('tips').replaceChildren(...(tips.length?tips:['İyi vuruş']).map(t=>Object.assign(document.createElement('li'),{textContent:t})));
   $('count').textContent=Object.entries(counts).map(([a,b])=>`${a}: ${b}`).join(', ');
-  if($('mode').value){result={type,tips,followed:false,high:false};go(4)}
+  if($('mode').value==='rally'){
+    if(!ball)return;
+    ball.wrong=type;
+    if(type.startsWith(ball.call)&&type.includes('slice')===ball.slice)endBall(tips);
+  }
+  else if($('mode').value){result={type,tips,followed:false,high:false};go(4)}
   else say(`${type}. ${tips[0]||'İyi vuruş'}`);
 }
 </script></body></html>
