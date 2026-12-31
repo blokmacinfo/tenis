@@ -82,7 +82,7 @@ $('go').onclick=async()=>{
       det=await ObjectDetector.createFromOptions(files,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite'},runningMode:'VIDEO',categoryAllowlist:['tennis racket'],scoreThreshold:0.25});
     }catch(e){console.warn(e)}
     c.width=video.videoWidth;c.height=video.videoHeight;
-    if($('mode').value==='rally'){ball=null;nextBall=performance.now()+4000;say('Maç başlıyor. Hazır ol.')}
+    if($('mode').value==='rally'){ball=null;out=null;me=foe=0;nextBall=performance.now()+4000;say('Maç başlıyor. Hazır ol.')}
     else if($('mode').value)go(0,'Hazır duruşa geç. Dizlerini hafif bük.');else say('Hazır');
     loop();
   }catch(e){
@@ -184,42 +184,103 @@ $('cam').onchange=async()=>{
   }catch(e){$('live').textContent='Bu kamera açılamadı: '+e.name}
 };
 
+const off=document.createElement('canvas');
+const opp={x:0,from:0,swing:0};
+let me=0,foe=0;
+function P(x,y,z){const d=z+6,f=c.width*0.65/d;return [c.width/2+x*f,c.height*0.2+(3.5-y)*f,f]}
+function line(a,b,w,col){g.strokeStyle=col;g.lineWidth=w;g.lineCap='round';g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.stroke()}
+function dot(p,rad,col){g.fillStyle=col;g.beginPath();g.arc(p[0],p[1],rad,0,7);g.fill()}
+function court(){
+  g.fillStyle='#8fc3e8';g.fillRect(0,0,c.width,c.height);
+  g.fillStyle='#3f7d4f';g.fillRect(0,c.height*0.22,c.width,c.height);
+  const q=[P(-4.1,0,0),P(4.1,0,0),P(4.1,0,23.8),P(-4.1,0,23.8)];
+  g.fillStyle='#2f6ea8';g.beginPath();q.forEach(p=>g.lineTo(p[0],p[1]));g.fill();
+  q.forEach((p,i)=>line(p,q[(i+1)%4],3,'#fff'));
+  for(const z of [5.5,18.3])line(P(-4.1,0,z),P(4.1,0,z),2,'#fff');
+  line(P(0,0,5.5),P(0,0,18.3),2,'#fff');
+}
+function net(){
+  for(const y of [0.25,0.55])line(P(-5,y,11.9),P(5,y,11.9),1,'#dde');
+  line(P(-5,0.95,11.9),P(5,0.95,11.9),4,'#fff');
+  for(const x of [-5,5])line(P(x,0,11.9),P(x,1.05,11.9),4,'#222');
+}
+function player(now,running){
+  const x=opp.x,z=23.8,m=P(x,0,z)[2],run=running?Math.sin(now/80)*0.3:0;
+  const p=(dx,y)=>P(x+dx,y,z),w=v=>Math.max(2,v*m);
+  g.fillStyle='#0004';g.beginPath();g.ellipse(p(0,0)[0],p(0,0)[1],0.6*m,0.15*m,0,0,7);g.fill();
+  line(p(-0.15,0.95),p(-0.3-run,0),w(0.18),'#e8b48c');line(p(0.15,0.95),p(0.3+run,0),w(0.18),'#e8b48c');
+  line(p(0,0.95),p(0,1.1),w(0.45),'#fff');line(p(0,1.1),p(0,1.5),w(0.42),'#d63a3a');
+  const sw=Math.max(0,1-(now-opp.swing)/400),hand=sw?[-0.7+1.4*sw,1.1+0.4*(1-sw)]:[0.55,1];
+  line(p(0.2,1.45),p(hand[0],hand[1]),w(0.13),'#e8b48c');line(p(-0.2,1.45),p(-0.45,1.05),w(0.13),'#e8b48c');
+  const tip=p(hand[0]*1.5,hand[1]+0.3);line(p(hand[0],hand[1]),tip,w(0.05),'#222');
+  g.strokeStyle='#222';g.lineWidth=w(0.04);g.beginPath();g.arc(tip[0],tip[1],0.2*m,0,7);g.stroke();
+  dot(p(0,1.75),0.18*m,'#e8b48c');
+}
+function ballAt(x,y,z,big){
+  dot(P(x,0,z),Math.max(2,0.1*P(x,0,z)[2]),'#0005');
+  const p=P(x,y,z);
+  g.globalAlpha=big>60?0.7:1;dot(p,Math.max(3,0.12*p[2],big||0),'#d7f23c');g.globalAlpha=1;
+}
+function serve(now,fromX){
+  const [call,slice]=[['Forehand',false],['Backhand',false],['Forehand',false],['Backhand',false],['Backhand',true]][Math.floor(Math.random()*5)];
+  const side=(call==='Forehand')===($('hand').value==='R')?1:-1;
+  ball={call,slice,t:now,from:fromX,to:side*(0.8+Math.random()),wrong:null};
+  opp.x=fromX;opp.swing=now;
+  $('step').textContent=call+(slice?' slice':'')+' geliyor';say($('step').textContent);
+}
+function shoot(k,tips){
+  const now=performance.now(),k1=Math.min(1,(now-ball.t)/2200);
+  let to=Math.max(-4.8,Math.min(4.8,k.dir*4.5+(Math.random()-0.5)));
+  const depth=Math.min(25.5,13+k.speed*2);
+  const T=Math.max(0.9,Math.min(1.9,2.3-k.speed*0.25))*(k.slice?1.15:1);
+  let res='return';
+  if(!k.slice&&k.up<-0.3)res='net';
+  else if(Math.abs(to)>4.1||depth>23.8)res='out';
+  else if(Math.abs(to-opp.x)>4.5*(T-0.3)+1)res='winner';
+  out={t:now,T:T*1000,from:ball.from+(ball.to-ball.from)*k1,to,depth:res==='net'?11.9:depth,res,opp:opp.x,slice:k.slice,tip:tips[0]};
+  ball=null;
+}
+function point(mine,msg){
+  mine?me++:foe++;
+  $('step').textContent=`Sen ${me}, rakip ${foe}`;
+  $('tips').replaceChildren(Object.assign(document.createElement('li'),{textContent:msg}));
+  say(msg);nextBall=performance.now()+3000;
+}
 function rally(now){
   if($('mode').value!=='rally')return;
-  if(out){
-    const k=(now-out)/900;
-    if(k<1)drawBall(0.5,0.6-0.45*k,c.height*0.55*(1-k)*(1-k)+4);else out=null;
+  off.width=c.width;off.height=c.height;off.getContext('2d').drawImage(c,0,0);
+  g.save();g.translate(c.width,0);g.scale(-1,1);
+  court();
+  let running=false,draw=null;
+  if(!ball&&!out&&now>=nextBall)serve(now,opp.x);
+  if(ball){
+    const k=(now-ball.t)/2200,u=Math.min(1,k),z=23.5*(1-u);
+    const y=u<0.75?Math.abs(1.2*(1-u/0.75)+2*Math.sin(Math.PI*u/0.75)):1.1*Math.sin((u-0.75)/0.25*Math.PI/2);
+    draw=()=>ballAt(ball.from+(ball.to-ball.from)*u,y,z,c.height*0.45*u**6);
+    opp.x+=(0-opp.x)*0.03;
+    if(now-ball.t>3200){const msg=ball.wrong?`Bu ${ball.wrong} gibi algılandı`:'Topu kaçırdın';ball=null;draw=null;point(false,msg)}
+  }else if(out){
+    const u=Math.min(1,(now-out.t)/out.T),z=out.depth*u,x=out.from+(out.to-out.from)*u;
+    const y=(1-u)+(out.res==='net'?0.6:out.slice?1.2:2.2)*Math.sin(Math.PI*u)+0.3*u;
+    draw=()=>ballAt(x,y,z,c.height*0.45*(1-u)**6);
+    if(out.res==='return'||out.res==='winner'){
+      const goal=Math.max(out.opp-4.5*u*out.T/1000,Math.min(out.opp+4.5*u*out.T/1000,out.to));
+      running=Math.abs(goal-opp.x)>0.01;opp.x=goal;
+    }
+    if(u===1){
+      const o=out;out=null;draw=null;
+      if(o.res==='return')serve(now,o.to);
+      else point(o.res==='winner',o.res==='winner'?'Harika, rakip yetişemedi':(o.res==='net'?'Filede kaldı':'Top dışarı')+(o.tip?'. '+o.tip:''));
+    }
   }
-  if(!ball){
-    if(now<nextBall)return;
-    const [call,slice]=[['Forehand',false],['Backhand',false],['Forehand',false],['Backhand',false],['Backhand',true]][Math.floor(Math.random()*5)];
-    ball={call,slice,t:now,wrong:null};
-    $('step').textContent=call+(slice?' slice':'')+' geliyor';say($('step').textContent);
-    return;
-  }
-  const k=Math.min(1,(now-ball.t)/2200),right=$('hand').value==='R';
-  const side=(ball.call==='Forehand')===right?-1:1;
-  drawBall(0.5+side*0.3*Math.sin(Math.PI*k),0.2+0.4*k,6+(c.height*0.55-6)*k*k*k);
-  if(now-ball.t>3200)endBall(null);
-}
-function drawBall(x,y,radius){
-  g.save();g.globalAlpha=Math.max(0.55,1-radius/c.height);
-  g.translate(c.width*x,c.height*y);
-  g.fillStyle='#d7f23c';g.beginPath();g.arc(0,0,radius,0,7);g.fill();
-  g.strokeStyle='#fff';g.lineWidth=Math.max(1,radius/14);
-  for(const d of [-1,1]){g.beginPath();g.arc(d*radius*1.25,0,radius*0.9,d<0?-0.8:Math.PI-0.8,d<0?0.8:Math.PI+0.8);g.stroke()}
+  const far=ball?23.5*(1-(now-ball.t)/2200)>11.9:out&&out.depth*(now-out.t)/out.T>11.9;
+  player(now,running);
+  if(far&&draw)draw();
+  net();
+  if(!far&&draw)draw();
   g.restore();
-}
-function endBall(tips){
-  if(tips)out=performance.now();
-  total++;
-  let msg;
-  if(tips){hits++;msg=tips[0]||'Güzel vuruş'}
-  else msg=ball.wrong?`Bu ${ball.wrong} gibi algılandı`:'Topu kaçırdın';
-  $('step').textContent=`Skor: ${hits} / ${total}`;
-  $('tips').replaceChildren(Object.assign(document.createElement('li'),{textContent:msg}));
-  say(msg);
-  ball=null;nextBall=performance.now()+3500;
+  const w=c.width*0.26,h=w*c.height/c.width;
+  g.drawImage(off,8,c.height*0.04+40,w,h);
 }
 
 function say(t){
@@ -275,7 +336,7 @@ function analyse(w,p,now){
   if(prev&&now-prev.t<200){
     const v=sub(w[wr],prev.pos),speed=len(v)/((now-prev.t)/1000),thr=+$('thr').value;
     if((!$('mode').value||step===3||$('mode').value==='rally'&&ball&&now-ball.t>800)&&speed>thr&&now>cool&&(!peak||speed>peak.speed))
-      peak={...f,speed,
+      peak={...f,speed,dir:-v.x/len(v),up:-v.y/len(v),
         racket:trail.length?Math.atan2(trail.at(-1).wy-trail.at(-1).y,Math.abs(trail.at(-1).x-trail.at(-1).wx))*180/Math.PI:null,
         rise:trail.length>2?(trail[0].y-trail.at(-1).y)/trail.at(-1).arm:null,side:v.x*axis.x+v.z*axis.z<0?'Forehand':'Backhand',
         slice:v.y/len(v)>0.35,
@@ -311,7 +372,7 @@ function report(k){
   if($('mode').value==='rally'){
     if(!ball)return;
     ball.wrong=type;
-    if(type.startsWith(ball.call)&&type.includes('slice')===ball.slice)endBall(tips);
+    if(type.startsWith(ball.call)&&type.includes('slice')===ball.slice)shoot(k,tips);
   }
   else if($('mode').value){result={type,tips,followed:false,high:false};go(4)}
   else say(`${type}. ${tips[0]||'İyi vuruş'}`);
