@@ -54,16 +54,16 @@ $('go').onclick=async()=>{
   say('Kamera açılıyor');
   try{
     if(!navigator.mediaDevices?.getUserMedia)throw new Error('Bu görünümde kamera kullanılamıyor, dosyayı Chrome veya Edge ile aç');
-    video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:960}}});
+    video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}}});
     await video.play();
     await widen();
     await listCams();
     $('live').textContent='Kamera açıldı, analiz yükleniyor…';
     const {PoseLandmarker,ObjectDetector,FilesetResolver}=await import(V+'/vision_bundle.mjs');
     const files=await FilesetResolver.forVisionTasks(V+'/wasm');
-    lm=await PoseLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task'},runningMode:'VIDEO'});
+    lm=await PoseLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',delegate:'GPU'},runningMode:'VIDEO'});
     try{
-      det=await ObjectDetector.createFromOptions(files,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite2/float16/1/efficientdet_lite2.tflite'},runningMode:'VIDEO',categoryAllowlist:['tennis racket'],scoreThreshold:0.25});
+      det=await ObjectDetector.createFromOptions(files,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite'},runningMode:'VIDEO',categoryAllowlist:['tennis racket'],scoreThreshold:0.25});
     }catch(e){console.warn(e)}
     c.width=video.videoWidth;c.height=video.videoHeight;
     if($('mode').value)go(0,'Hazır duruşa geç. Dizlerini hafif bük.');else say('Hazır');
@@ -86,14 +86,14 @@ function findRacket(wr,el,now){
   if(!det)return null;
   const wx=wr.x*c.width,wy=wr.y*c.height;
   const arm=Math.max(40,Math.hypot(wx-el.x*c.width,wy-el.y*c.height));
-  if(frame++%2===0){
+  if(frame++%6===0){
     const b=det.detectForVideo(video,now).detections
       .map(d=>d.boundingBox)
       .map(b=>({x:b.originX+b.width/2,y:b.originY+b.height/2,w:b.width,h:b.height,t:now}))
       .find(b=>Math.hypot(b.x-wx,b.y-wy)<4*arm);
     if(b)box=b;
   }
-  if(!box||now-box.t>150)return null;
+  if(!box||now-box.t>350)return null;
   g.strokeStyle='#ff5ad1';g.lineWidth=4;g.strokeRect(box.x-box.w/2,box.y-box.h/2,box.w,box.h);
   return {x:box.x,y:box.y,wx,wy,arm};
 }
@@ -153,7 +153,7 @@ video.onresize=()=>{c.width=video.videoWidth;c.height=video.videoHeight};
 $('cam').onchange=async()=>{
   try{
     video.srcObject.getTracks().forEach(t=>t.stop());
-    video.srcObject=await navigator.mediaDevices.getUserMedia({video:{deviceId:{exact:$('cam').value},width:{ideal:1280},height:{ideal:960}}});
+    video.srcObject=await navigator.mediaDevices.getUserMedia({video:{deviceId:{exact:$('cam').value},width:{ideal:640},height:{ideal:480}}});
     await video.play();await widen();
     prev=null;
   }catch(e){$('live').textContent='Bu kamera açılamadı: '+e.name}
