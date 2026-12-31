@@ -184,15 +184,12 @@ $('cam').onchange=async()=>{
   }catch(e){$('live').textContent='Bu kamera açılamadı: '+e.name}
 };
 
-const off=document.createElement('canvas');
 const opp={x:0,from:0,swing:0};
 let me=0,foe=0;
 function P(x,y,z){const d=z+6,f=c.width*0.65/d;return [c.width/2+x*f,c.height*0.2+(3.5-y)*f,f]}
 function line(a,b,w,col){g.strokeStyle=col;g.lineWidth=w;g.lineCap='round';g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.stroke()}
 function dot(p,rad,col){g.fillStyle=col;g.beginPath();g.arc(p[0],p[1],rad,0,7);g.fill()}
 function court(){
-  g.fillStyle='#8fc3e8';g.fillRect(0,0,c.width,c.height);
-  g.fillStyle='#3f7d4f';g.fillRect(0,c.height*0.22,c.width,c.height);
   const q=[P(-4.1,0,0),P(4.1,0,0),P(4.1,0,23.8),P(-4.1,0,23.8)];
   g.fillStyle='#2f6ea8';g.beginPath();q.forEach(p=>g.lineTo(p[0],p[1]));g.fill();
   q.forEach((p,i)=>line(p,q[(i+1)%4],3,'#fff'));
@@ -205,8 +202,8 @@ function net(){
   for(const x of [-5,5])line(P(x,0,11.9),P(x,1.05,11.9),4,'#222');
 }
 function player(now,running){
-  const x=opp.x,z=23.8,m=P(x,0,z)[2],run=running?Math.sin(now/80)*0.3:0;
-  const p=(dx,y)=>P(x+dx,y,z),w=v=>Math.max(2,v*m);
+  const S=3.2,x=opp.x,z=23.8,m=P(x,0,z)[2]*S,run=running?Math.sin(now/80)*0.3:0;
+  const p=(dx,y)=>P(x+dx*S,y*S,z),w=v=>Math.max(2,v*m);
   g.fillStyle='#0004';g.beginPath();g.ellipse(p(0,0)[0],p(0,0)[1],0.6*m,0.15*m,0,0,7);g.fill();
   line(p(-0.15,0.95),p(-0.3-run,0),w(0.18),'#e8b48c');line(p(0.15,0.95),p(0.3+run,0),w(0.18),'#e8b48c');
   line(p(0,0.95),p(0,1.1),w(0.45),'#fff');line(p(0,1.1),p(0,1.5),w(0.42),'#d63a3a');
@@ -219,7 +216,7 @@ function player(now,running){
 function ballAt(x,y,z,big){
   dot(P(x,0,z),Math.max(2,0.1*P(x,0,z)[2]),'#0005');
   const p=P(x,y,z);
-  g.globalAlpha=big>60?0.7:1;dot(p,Math.max(3,0.12*p[2],big||0),'#d7f23c');g.globalAlpha=1;
+  g.globalAlpha=big>60?0.6:1;dot(p,Math.max(3,0.12*p[2],big||0),'#d7f23c');g.globalAlpha=1;
 }
 function serve(now,fromX){
   const [call,slice]=[['Forehand',false],['Backhand',false],['Forehand',false],['Backhand',false],['Backhand',true]][Math.floor(Math.random()*5)];
@@ -248,9 +245,8 @@ function point(mine,msg){
 }
 function rally(now){
   if($('mode').value!=='rally')return;
-  off.width=c.width;off.height=c.height;off.getContext('2d').drawImage(c,0,0);
   g.save();g.translate(c.width,0);g.scale(-1,1);
-  court();
+  g.globalAlpha=0.45;court();g.globalAlpha=1;
   let running=false,draw=null;
   if(!ball&&!out&&now>=nextBall)serve(now,opp.x);
   if(ball){
@@ -279,8 +275,6 @@ function rally(now){
   net();
   if(!far&&draw)draw();
   g.restore();
-  const w=c.width*0.26,h=w*c.height/c.width;
-  g.drawImage(off,8,c.height*0.04+40,w,h);
 }
 
 function say(t){
@@ -299,7 +293,7 @@ function loop(){
   if(fresh){pose=lm.detectForVideo(video,now);lastRun=now}
   const r=pose;
   const p=r.landmarks[0],w=r.worldLandmarks[0];
-  if(!p){$('live').textContent='Seni göremiyorum.';prev=null;return}
+  if(!p){$('live').textContent='Seni göremiyorum.';prev=null;rally(now);return}
   const [el,wr]=$('hand').value==='R'?[p[14],p[16]]:[p[13],p[15]];
   const tip=fresh?findRacket(wr,el,now):null;
   if(!fresh&&$('rk').checked&&box&&now-box.t<350){g.strokeStyle='#ff5ad1';g.lineWidth=4;g.strokeRect(box.x-box.w/2,box.y-box.h/2,box.w,box.h)}
