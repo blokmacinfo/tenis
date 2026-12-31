@@ -57,7 +57,7 @@ const V='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 const c=$('c'),g=c.getContext('2d'),video=document.createElement('video');
 video.muted=true;video.playsInline=true;
 let lm,prev=null,peak=null,hist=[],cool=0,counts={},trail=[],det=null,frame=0,box=null;
-let out=null,ball=null,nextBall=0,hits=0,total=0,step=0,since=0,began=0,nag=0,result=null;
+let track=[],pending=null,out=null,ball=null,nextBall=0,hits=0,total=0,step=0,since=0,began=0,nag=0,result=null;
 const TEXT=['1. Hazır duruş: yüzün kameraya, dizler hafif bükük, el önde','2. Hazırlık: omuzlarını döndür, raketi geriye al','3. Raket başını düşür: elini bel hizasına indir','4. Vur','5. Tamamlayış: savuruşu bitir'];
 
 const sub=(a,b)=>({x:a.x-b.x,y:a.y-b.y,z:a.z-b.z});
@@ -228,13 +228,14 @@ function serve(now,fromX){
 function shoot(k,tips){
   const now=performance.now(),k1=Math.min(1,(now-ball.t)/2200);
   let to=Math.max(-4.8,Math.min(4.8,k.dir*4.5+(Math.random()-0.5)));
-  const depth=Math.min(25.5,13+k.speed*2);
-  const T=Math.max(0.9,Math.min(1.9,2.3-k.speed*0.25))*(k.slice?1.15:1);
+  const depth=k.spin==='lob'?22:Math.min(25.5,13+k.speed*(k.spin==='topspin'?1.7:2));
+  const T=Math.max(0.9,Math.min(1.9,2.3-k.speed*0.25))*({slice:1.15,lob:1.5,topspin:1,flat:0.85}[k.spin]);
   let res='return';
-  if(!k.slice&&k.up<-0.3)res='net';
+  if(k.flatDown)res='net';
   else if(Math.abs(to)>4.1||depth>23.8)res='out';
   else if(Math.abs(to-opp.x)>4.5*(T-0.3)+1)res='winner';
-  out={t:now,T:T*1000,from:ball.from+(ball.to-ball.from)*k1,to,depth:res==='net'?11.9:depth,res,opp:opp.x,slice:k.slice,tip:tips[0]};
+  out={t:now,T:T*1000,from:ball.from+(ball.to-ball.from)*k1,to,depth:res==='net'?11.9:depth,res,opp:opp.x,spin:k.spin,tip:tips[0]};
+  say(`${k.spin}, ${k.kmh}`);
   ball=null;
 }
 function point(mine,msg){
@@ -254,10 +255,10 @@ function rally(now){
     const y=u<0.75?Math.abs(1.2*(1-u/0.75)+2*Math.sin(Math.PI*u/0.75)):1.1*Math.sin((u-0.75)/0.25*Math.PI/2);
     draw=()=>ballAt(ball.from+(ball.to-ball.from)*u,y,z,c.height*0.45*u**6);
     opp.x+=(0-opp.x)*0.03;
-    if(now-ball.t>3200){const msg=ball.wrong?`Bu ${ball.wrong} gibi algılandı`:'Topu kaçırdın';ball=null;draw=null;point(false,msg)}
+    if(now-ball.t>3600&&!pending&&!peak){const msg=ball.weak?ball.weak:ball.wrong?`Bu ${ball.wrong} gibi algılandı`:'Topu kaçırdın';ball=null;draw=null;point(false,msg)}
   }else if(out){
     const u=Math.min(1,(now-out.t)/out.T),z=out.depth*u,x=out.from+(out.to-out.from)*u;
-    const y=(1-u)+(out.res==='net'?0.6:out.slice?1.2:2.2)*Math.sin(Math.PI*u)+0.3*u;
+    const y=(1-u)+(out.res==='net'?0.6:{slice:1.1,lob:5,topspin:2.4,flat:1.2}[out.spin])*Math.sin(Math.PI*u)+0.3*u;
     draw=()=>ballAt(x,y,z,c.height*0.45*(1-u)**6);
     if(out.res==='return'||out.res==='winner'){
       const goal=Math.max(out.opp-4.5*u*out.T/1000,Math.min(out.opp+4.5*u*out.T/1000,out.to));
@@ -335,13 +336,35 @@ function analyse(w,p,now){
         rise:trail.length>2?(trail[0].y-trail.at(-1).y)/trail.at(-1).arm:null,side:v.x*axis.x+v.z*axis.z<0?'Forehand':'Backhand',
         slice:v.y/len(v)>0.35,
         two:p[right?15:16].visibility>0.5&&len(sub(w[15],w[16]))<0.25};
-    if(peak&&speed<peak.speed*0.6){report(peak);peak=null;cool=now+800}
+    if(peak&&speed<peak.speed*0.6){pending=peak;peak=null;cool=now+900}
   }
   prev={t:now,pos:{...w[wr]}};
+  track=track.filter(q=>now-q.t<1200);track.push({t:now,pos:{...w[wr]}});
+  if(pending&&now-pending.t>=330){const k=pending;pending=null;judge(k,w[wr])}
 }
 
+function judge(k,end){
+  const back=track.filter(q=>q.t<=k.t&&k.t-q.t<500),at=back.at(-1),start=track.find(q=>k.t-q.t<=300);
+  if(!at||!start)return;
+  let path=0;for(let i=1;i<back.length;i++)path+=len(sub(back[i].pos,back[i-1].pos));
+  const turn=Math.max(...hist.map(h=>h.turn));
+  let why=null;
+  if(path<0.6)why='Raketi daha geriden al';
+  else if(!k.high&&turn<30)why='Omuzlarını döndür';
+  else if(len(sub(end,at.pos))<0.25)why='Savuruşu tamamla';
+  if(why){
+    $('last').textContent='Vuruş sayılmadı: '+why;
+    if(ball)ball.weak=why;else say(why);
+    return;
+  }
+  const dy=start.pos.y-end.y;
+  k.slice=dy<-0.2;
+  k.spin=k.slice?'slice':dy>0.55&&k.speed<4.5?'lob':dy>0.22?'topspin':'flat';
+  k.flatDown=!k.slice&&dy<-0.05;
+  k.kmh=Math.round(k.speed*14);
+  report(k);
+}
 function report(k){
-  if(k.rise!==null)k.slice=k.rise<-0.5;
   let type=k.side;
   if(k.high)type='Üstten vuruş';
   else if(k.slice)type+=' slice';
@@ -360,15 +383,16 @@ function report(k){
   }
   if(type!=='Üstten vuruş'&&!k.slice&&k.rise!==null&&k.rise<0.2)tips.push('Raketi aşağıdan yukarı savur');
   if(knee!==null&&knee>150)tips.push('Dizlerini daha çok bük');
-  $('last').textContent=`${type}: dirsek ${k.elbow.toFixed(0)}°`+(k.racket===null?'':`, raket ${k.racket.toFixed(0)}°`);
+  $('last').textContent=`${type}, ${k.spin}, yaklaşık ${k.kmh} km/sa`+(k.racket===null?'':`, raket ${k.racket.toFixed(0)}°`);
   $('tips').replaceChildren(...(tips.length?tips:['İyi vuruş']).map(t=>Object.assign(document.createElement('li'),{textContent:t})));
   $('count').textContent=Object.entries(counts).map(([a,b])=>`${a}: ${b}`).join(', ');
   if($('mode').value==='rally'){
     if(!ball)return;
+    if(k.t-ball.t<1500){ball.weak='Erken vurdun';return}
     ball.wrong=type;
     if(type.startsWith(ball.call)&&type.includes('slice')===ball.slice)shoot(k,tips);
   }
   else if($('mode').value){result={type,tips,followed:false,high:false};go(4)}
-  else say(`${type}. ${tips[0]||'İyi vuruş'}`);
+  else say(`${type}, ${k.spin}. ${tips[0]||'İyi vuruş'}`);
 }
 </script></body></html>
