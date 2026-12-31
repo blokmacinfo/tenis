@@ -28,6 +28,7 @@ body.full #live{position:fixed;top:8px;left:16px;z-index:2;background:#10324ad9;
 <p><label>Vuruş algılama eşiği <input id="thr" type="range" min="1" max="6" step="0.25" value="2.5"></label><br>
 <small>Vuruşu kaçırıyorsa sola, boş hareketi sayıyorsa sağa çek.</small></p>
 <p><label><input id="voice" type="checkbox" checked> Sesli geri bildirim</label></p>
+<p><label><input id="rk" type="checkbox"> Raketi tanı (yavaşlatır, başlatmadan önce işaretle)</label></p>
 <div id="step"></div>
 <div id="last">Henüz vuruş yok</div>
 <ul id="tips"></ul>
@@ -62,7 +63,7 @@ $('go').onclick=async()=>{
     const {PoseLandmarker,ObjectDetector,FilesetResolver}=await import(V+'/vision_bundle.mjs');
     const files=await FilesetResolver.forVisionTasks(V+'/wasm');
     lm=await PoseLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',delegate:'GPU'},runningMode:'VIDEO'});
-    try{
+    if($('rk').checked)try{
       det=await ObjectDetector.createFromOptions(files,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite'},runningMode:'VIDEO',categoryAllowlist:['tennis racket'],scoreThreshold:0.25});
     }catch(e){console.warn(e)}
     c.width=video.videoWidth;c.height=video.videoHeight;
@@ -83,7 +84,7 @@ function full(on){
 document.onfullscreenchange=()=>{if(!document.fullscreenElement)document.body.classList.remove('full')};
 c.onclick=()=>{if(video.srcObject)full(!document.body.classList.contains('full'))};
 function findRacket(wr,el,now){
-  if(!det)return null;
+  if(!det||!$('rk').checked)return null;
   const wx=wr.x*c.width,wy=wr.y*c.height;
   const arm=Math.max(40,Math.hypot(wx-el.x*c.width,wy-el.y*c.height));
   if(frame++%6===0){
@@ -165,17 +166,20 @@ function say(t){
   const u=new SpeechSynthesisUtterance(t);u.lang='tr-TR';speechSynthesis.speak(u);
 }
 
-let lastTime=-1;
+let lastTime=-1,lastRun=0,pose=null;
 function loop(){
   requestAnimationFrame(loop);
   if(video.currentTime===lastTime)return;
   lastTime=video.currentTime;
-  const now=performance.now(),r=lm.detectForVideo(video,now);
+  const now=performance.now(),fresh=now-lastRun>=66;
   g.drawImage(video,0,0,c.width,c.height);
+  if(fresh){pose=lm.detectForVideo(video,now);lastRun=now}
+  const r=pose;
   const p=r.landmarks[0],w=r.worldLandmarks[0];
   if(!p){$('live').textContent='Seni göremiyorum.';prev=null;return}
   const [el,wr]=$('hand').value==='R'?[p[14],p[16]]:[p[13],p[15]];
-  const tip=findRacket(wr,el,now);
+  const tip=fresh?findRacket(wr,el,now):null;
+  if(!fresh&&$('rk').checked&&box&&now-box.t<350){g.strokeStyle='#ff5ad1';g.lineWidth=4;g.strokeRect(box.x-box.w/2,box.y-box.h/2,box.w,box.h)}
   trail=trail.filter(q=>now-q.t<300);
   if(tip){
     trail.push({...tip,t:now});
@@ -187,7 +191,7 @@ function loop(){
   for(const [a,b] of [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]]){
     g.beginPath();g.moveTo(p[a].x*c.width,p[a].y*c.height);g.lineTo(p[b].x*c.width,p[b].y*c.height);g.stroke();
   }
-  analyse(w,p,now);
+  if(fresh)analyse(w,p,now);
 }
 
 function analyse(w,p,now){
