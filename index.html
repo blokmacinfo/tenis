@@ -2,39 +2,54 @@
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Gölge tenisi</title>
 <style>
-body{margin:0;background:#10324a;color:#fff;font:18px/1.4 system-ui,sans-serif}
-main{display:grid;grid-template-columns:minmax(0,2fr) minmax(260px,1fr);gap:16px;padding:16px}
+:root{--bg:#0d1b2a;--card:#14283d;--line:#29425c;--ink:#f4f8fb;--soft:#a9bdd0;--ball:#d7f23c}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+header{max-width:1200px;margin:auto;padding:20px 16px 0}
+h1{margin:0;font-size:28px;letter-spacing:-.02em}
+header p,.note{margin:2px 0 0;color:var(--soft)}
+main{max-width:1200px;margin:auto;padding:16px;display:grid;gap:16px;grid-template-columns:minmax(0,2fr) minmax(280px,1fr);align-items:start}
 @media(max-width:800px){main{grid-template-columns:1fr}}
-canvas{width:100%;transform:scaleX(-1);background:#000;border:4px solid #fff}
-h1{margin:0 0 12px;font-size:28px}
-button,select{font:inherit;padding:10px 14px;margin:0 8px 8px 0;border:0;border-radius:4px}
-button{background:#d7f23c;color:#10324a;font-weight:700}
-#last{font-size:30px;font-weight:700;border-block:2px solid #fff;padding:12px 0}
-#live,small{color:#cfe3f0}
-#live{font-size:20px;padding:8px 0}
-body.full canvas{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;border:0}
-body.full main>div:last-child>*:not(#last):not(#tips):not(#step){display:none}
-body.full main>div:last-child{position:fixed;left:0;right:0;bottom:0;background:#10324ad9;padding:8px 16px;z-index:2}
-body.full #live{position:fixed;top:8px;left:16px;z-index:2;background:#10324ad9;padding:8px}
+.stage{position:relative;background:#000;border-radius:16px;overflow:hidden}
+canvas{display:block;width:100%;transform:scaleX(-1)}
+#live{position:absolute;left:12px;top:12px;right:12px;width:fit-content;background:#0d1b2ad9;padding:6px 12px;border-radius:8px}
+aside{display:grid;gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;display:grid;gap:12px}
+select,button{width:100%;font:inherit;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+button{background:var(--ball);border:0;color:#0d1b2a;font-weight:700;font-size:18px;cursor:pointer}
+button:disabled{opacity:.5}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+input{accent-color:var(--ball)}input[type=range]{width:100%}
+summary{cursor:pointer;color:var(--soft)}
+#step{color:var(--ball);font-weight:600}#step:empty{display:none}
+#last{font-size:24px;font-weight:700}
+#tips{margin:0;padding-left:20px}#count{margin:0;color:var(--soft)}
+.note{font-size:13px}
+body.full header{display:none}body.full main{display:block;padding:0}
+body.full .stage{position:fixed;inset:0;border-radius:0}
+body.full canvas{width:100%;height:100%;object-fit:contain}
+body.full .setup,body.full .note,body.full #count{display:none}
+body.full aside{position:fixed;z-index:2;left:12px;right:12px;bottom:12px;max-width:640px;margin:auto}
+body.full .card{background:#14283de6}
 </style></head><body>
+<header><h1>Gölge tenisi</h1><p>Kamera karşısında vuruş çalışması, sesli geri bildirimle</p></header>
 <main>
-<div><canvas id="c" width="1280" height="720"></canvas><div id="live">Kamera kapalı.</div></div>
-<div>
-<h1>Gölge tenisi</h1>
-<select id="hand"><option value="R">Sağ elim</option><option value="L">Sol elim</option></select>
-<select id="mode"><option value="Forehand">Forehand çalış</option><option value="Backhand">Backhand çalış</option><option value="slice">Slice çalış</option><option value="">Serbest</option></select>
+<div class="stage"><canvas id="c" width="640" height="480"></canvas><div id="live">Kamera kapalı</div></div>
+<aside>
+<div class="card setup">
+<select id="mode" aria-label="Çalışma türü"><option value="Forehand">Forehand çalış</option><option value="Backhand">Backhand çalış</option><option value="slice">Slice çalış</option><option value="">Serbest</option></select>
+<select id="hand" aria-label="Vuruş eli"><option value="R">Sağ elim</option><option value="L">Sol elim</option></select>
 <select id="cam" hidden aria-label="Kamera seç"></select>
 <button id="go">Kamerayı başlat</button>
-<p><label>Vuruş algılama eşiği <input id="thr" type="range" min="1" max="6" step="0.25" value="2.5"></label><br>
-<small>Vuruşu kaçırıyorsa sola, boş hareketi sayıyorsa sağa çek.</small></p>
+<details><summary>Ayarlar</summary>
 <p><label><input id="voice" type="checkbox" checked> Sesli geri bildirim</label></p>
 <p><label><input id="rk" type="checkbox"> Raketi tanı (yavaşlatır, başlatmadan önce işaretle)</label></p>
-<div id="step"></div>
-<div id="last">Henüz vuruş yok</div>
-<ul id="tips"></ul>
-<p id="count"></p>
-<small>2–3 metre geride dur, tüm vücudun görünsün. Açılar tek kameradan tahmindir. Raket otomatik aranır. Tutuş (grip) ölçülmez.</small>
+<p><label>Vuruş algılama eşiği<input id="thr" type="range" min="1" max="6" step="0.25" value="2.5"></label><br><span class="note">Vuruşu kaçırıyorsa sola, boş hareketi sayıyorsa sağa çek.</span></p>
+</details>
 </div>
+<div class="card"><div id="step"></div><div id="last">Henüz vuruş yok</div><ul id="tips"></ul><p id="count"></p></div>
+<p class="note">Tüm vücudun görünecek kadar geride dur. Açılar tek kameradan tahmindir. Raket yüzü ve tutuş ölçülmez, yalnızca hatırlatılır.</p>
+</aside>
 </main>
 <script type="module">
 const $=id=>document.getElementById(id);
@@ -43,7 +58,7 @@ const c=$('c'),g=c.getContext('2d'),video=document.createElement('video');
 video.muted=true;video.playsInline=true;
 let lm,prev=null,peak=null,hist=[],cool=0,counts={},trail=[],det=null,frame=0,box=null;
 let step=0,since=0,began=0,nag=0,result=null;
-const TEXT=['1. Hazır duruş: yüzün kameraya, dizler hafif bükük, el önde','2. Hazırlık: omuzlarını döndür, raketi geriye al','3. Vur','4. Takip: savuruşu tamamla'];
+const TEXT=['1. Hazır duruş: yüzün kameraya, dizler hafif bükük, el önde','2. Hazırlık: omuzlarını döndür, raketi geriye al','3. Raket başını düşür: elini bel hizasına indir','4. Vur','5. Tamamlayış: savuruşu bitir'];
 
 const sub=(a,b)=>({x:a.x-b.x,y:a.y-b.y,z:a.z-b.z});
 const len=v=>Math.hypot(v.x,v.y,v.z);
@@ -96,7 +111,7 @@ function findRacket(wr,el,now){
   }
   if(!box||now-box.t>350)return null;
   g.strokeStyle='#ff5ad1';g.lineWidth=4;g.strokeRect(box.x-box.w/2,box.y-box.h/2,box.w,box.h);
-  return {x:box.x,y:box.y,wx,wy,arm};
+  box.wy=wy;return {x:box.x,y:box.y,wx,wy,arm};
 }
 
 function go(n,msg){
@@ -106,33 +121,41 @@ function go(n,msg){
 }
 function coach(f,w,s,wr,now){
   if(!$('mode').value)return;
-  if(step<2){
+  if(step<3){
+    if($('voice').checked&&window.speechSynthesis?.speaking){since=0;return}
+    const slice=$('mode').value==='slice';
     let fix=null;
     if(step===0){
       if(f.knee!==null&&f.knee>165)fix='Dizlerini biraz bük';
       else if(f.turn>30)fix='Göğsünü kameraya dön';
       else if(w[wr].y<w[s].y)fix='Elini indir, göğüs önünde tut';
-    }else if(f.turn<30)fix='Omuzlarını daha çok döndür';
+    }else if(step===1){if(f.turn<30)fix='Omuzlarını daha çok döndür'}
+    else{
+      if(w[wr].y<(w[23].y+w[24].y)/2-0.15)fix='Elini bel hizasına indir';
+      else if($('rk').checked&&box&&now-box.t<500&&box.y<box.wy)fix='Raket başını elinin altına düşür';
+    }
     if(!fix){
       since=since||now;
       if(now-since>600){
         if(step===0)go(1,'Güzel. Omuzlarını döndür ve raketi geriye al.');
-        else go(2,'Tamam. Şimdi vur.');
+        else if(step===1&&!slice)go(2,'Tamam. Şimdi raket başını düşür.');
+        else go(3,slice?'Raket yüzünü hafif açık tut. Yukarıdan aşağı vur.':'Güzel. Raket yüzünü dik, hafif kapalı tut ve vur.');
       }
     }else{
       since=0;
-      if(now-began>15000)go(step+1,step===0?'Devam edelim. Raketi geriye al.':'Devam edelim. Şimdi vur.');
+      if(now-began>15000)go(step===1&&slice?3:step+1,'Devam edelim.');
       else if(now>nag){say(fix);nag=now+4000}
     }
-  }else if(step===2){
+  }else if(step===3){
     if(now>nag){say('Hazır olduğunda vur');nag=now+5000}
   }else{
-    if(w[wr].y<w[s].y+0.1)result.followed=true;
+    const axis=sub(w[s],w[$('hand').value==='R'?11:12]),o=sub(w[wr],w[s]),side=o.x*axis.x+o.z*axis.z;
+    if(w[wr].y<w[s].y+0.1){result.high=true;if($('mode').value!=='Forehand'||side<0)result.followed=true}
     if(now-began>1200){
       const m=$('mode').value,tips=[...result.tips];
       const ok=m==='slice'?result.type.includes('slice'):result.type.startsWith(m)&&!result.type.includes('slice');
       if(!ok)tips.unshift(`Bu ${result.type} gibi algılandı`);
-      if(m!=='slice'&&!result.followed)tips.push('Savuruşu omuz hizasında bitir');
+      if(m!=='slice'&&!result.followed)tips.unshift(!result.high?'Tamamlayışta elini omuz hizasına kadar çıkar':'Raketi karşı omzuna doğru taşı');
       $('tips').replaceChildren(...(tips.length?tips:['Doğru vuruş']).map(t=>Object.assign(document.createElement('li'),{textContent:t})));
       go(0,(tips.length?tips.slice(0,2).join('. '):'Doğru vuruş, aferin')+'. Hazır duruşa dön.');
       nag=now+7000;began=now+3000;
@@ -211,7 +234,7 @@ function analyse(w,p,now){
   coach(f,w,s,wr,now);
   if(prev&&now-prev.t<200){
     const v=sub(w[wr],prev.pos),speed=len(v)/((now-prev.t)/1000),thr=+$('thr').value;
-    if((!$('mode').value||step===2)&&speed>thr&&now>cool&&(!peak||speed>peak.speed))
+    if((!$('mode').value||step===3)&&speed>thr&&now>cool&&(!peak||speed>peak.speed))
       peak={...f,speed,
         racket:trail.length?Math.atan2(trail.at(-1).wy-trail.at(-1).y,Math.abs(trail.at(-1).x-trail.at(-1).wx))*180/Math.PI:null,
         rise:trail.length>2?(trail[0].y-trail.at(-1).y)/trail.at(-1).arm:null,side:v.x*axis.x+v.z*axis.z<0?'Forehand':'Backhand',
@@ -245,7 +268,7 @@ function report(k){
   $('last').textContent=`${type}: dirsek ${k.elbow.toFixed(0)}°`+(k.racket===null?'':`, raket ${k.racket.toFixed(0)}°`);
   $('tips').replaceChildren(...(tips.length?tips:['İyi vuruş']).map(t=>Object.assign(document.createElement('li'),{textContent:t})));
   $('count').textContent=Object.entries(counts).map(([a,b])=>`${a}: ${b}`).join(', ');
-  if($('mode').value){result={type,tips,followed:false};go(3)}
+  if($('mode').value){result={type,tips,followed:false,high:false};go(4)}
   else say(`${type}. ${tips[0]||'İyi vuruş'}`);
 }
 </script></body></html>
